@@ -48,7 +48,7 @@ wait_for_panel() {
     local url timeout="${1:-300}" waited=0
     url="$(panel_url)"
     log "Waiting for the panel to answer at $url (migrations run on start)..."
-    until curl -fsS -o /dev/null "$url/auth/login"; do
+    until curl -fs -o /dev/null "$url/auth/login"; do
         if [ "$waited" -ge "$timeout" ]; then
             compose logs --tail 100 panel >&2 || true
             die "The panel did not come up within ${timeout}s."
