@@ -1,0 +1,69 @@
+name: Windows test box
+
+# Deploys every push to the panel running in WSL2 on our Windows machine, then
+# smoke-tests the eggs that changed by installing a server from each one on the local
+# Wings node. See deploy/windows/README.md for the one-time machine setup.
+#
+# SECURITY: the deploy job runs on a self-hosted runner. Never add a pull_request (or
+# pull_request_target) trigger here: that would let anyone who opens a pull request run
+# code on the Windows machine. Only pushes and manual runs, which need write access.
+
+on:
+  push:
+    branches:
+      - "1.0-develop"
+  workflow_dispatch:
+    inputs:
+      eggs:
+        description: 'Eggs to smoke-test: "changed", "all", "none", or space-separated paths (files or directories)'
+        default: changed
+        required: false
+
+concurrency:
+  group: windows-test-box
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy and smoke-test eggs
+    runs-on: [self-hosted, linux, ptero-windows]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate egg files
+        run: deploy/windows/validate-eggs.sh
+
+      - name: Deploy panel
+        run: deploy/windows/deploy.sh
+
+      - name: Pick eggs to test
+        id: eggs
+        env:
+          MODE: ${{ github.event.inputs.eggs || 'changed' }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$MODE" in
+            none) list="" ;;
+            all)  list="eggs database/Seeders/eggs" ;;
+            changed)
+              base="$BEFORE"
+              if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then base="HEAD~1"; fi
+              list="$(git diff --name-only --diff-filter=AMR "$base" HEAD -- 'eggs/**.json' 'database/Seeders/eggs/**.json' | tr '\n' ' ')" ;;
+            *) list="$MODE" ;;
+          esac
+          echo "Eggs to test: ${list:-none}"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke-test eggs
+        if: steps.eggs.outputs.list != ''
+        env:
+          EGG_LIST: ${{ steps.eggs.outputs.list }}
+        run: |
+          read -ra eggs <<<"$EGG_LIST"
+          deploy/windows/egg-smoke-test.sh "${eggs[@]}"

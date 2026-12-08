@@ -1,0 +1,26 @@
+name: Eggs
+
+# Static checks on egg files for pull requests. Runs on GitHub's hosted runners, never on
+# the self-hosted Windows box, so it is safe for pull requests from forks.
+
+on:
+  pull_request:
+    paths:
+      - "eggs/**"
+      - "database/Seeders/eggs/**"
+      - "deploy/windows/validate-eggs.sh"
+  push:
+    paths:
+      - "eggs/**"
+      - "database/Seeders/eggs/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: deploy/windows/validate-eggs.sh
